@@ -1,7 +1,7 @@
 {
   "name": "ZipExpress — Zipper & Dézipper",
   "short_name": "ZipExpress",
-  "description": "Compresser et extraire des archives ZIP 100 % en local dans le navigateur, sans serveur.",
+  "description": "Compresser et extraire des archives ZIP 100 % en local dans le navigateur, sans serveur ni dépendance externe.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
