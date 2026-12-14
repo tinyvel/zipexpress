@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZipExpress — Zipper & Dézipper instantanément</title>
+    <meta name="description" content="Compressez et extrayez des archives ZIP instantanément, 100 % en local dans votre navigateur.">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="ZipExpress">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <!-- Chargement de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Police moderne Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chargement de JSZip : CDN Cloudflare -> CDN jsDelivr -> fichier local jszip.min.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
+            onerror="(function(s){var n=document.createElement('script');n.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';n.onerror=function(){var l=document.createElement('script');l.src='jszip.min.js';document.head.appendChild(l);};document.head.appendChild(n);})(this);"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-700">
+
+    <!-- En-tête minimaliste avec badge de confidentialité -->
+    <header class="w-full bg-white border-b border-slate-200/80 sticky top-0 z-20">
+        <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shadow-brand-600/20">
+                    <!-- Icône Archive SVG -->
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg tracking-tight text-slate-900 leading-none">ZipExpress</h1>
+                    <p class="text-xs text-slate-500 mt-0.5">Simple, rapide & sans serveur</p>
+                </div>
+            </div>
+
+            <!-- Indicateur 100% local -->
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-medium">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+                <span>100 % local</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteneur Principal -->
+    <main class="flex-1 w-full max-w-3xl mx-auto px-4 py-6 sm:py-8">
+
+        <!-- Sélecteur de mode (Onglets tactiles larges) -->
+        <div class="bg-slate-200/70 p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 mb-6" role="tablist">
+            <button id="tab-zip" type="button" role="tab" aria-selected="true"
+                class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-semibold text-sm sm:text-base transition-all duration-200 bg-white text-brand-600 shadow-sm">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                </svg>
+                <span>Zipper <span class="hidden sm:inline">(Compresser)</span></span>
+            </button>
+
+            <button id="tab-unzip" type="button" role="tab" aria-selected="false"
+                class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-semibold text-sm sm:text-base transition-all duration-200 text-slate-600 hover:text-slate-900">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                <span>Dézipper <span class="hidden sm:inline">(Extraire)</span></span>
+            </button>
+        </div>
+
+        <!-- Zone de notification / messages d'erreur ou succès (remplace alert) -->
+        <div id="toast-container" class="hidden mb-5 rounded-2xl p-4 border flex items-start gap-3 transition-all" role="alert">
+            <div id="toast-icon" class="shrink-0 mt-0.5"></div>
+            <div class="flex-1 text-sm font-medium" id="toast-message"></div>
+            <button type="button" id="toast-close" class="text-current opacity-60 hover:opacity-100 p-1 rounded-lg" aria-label="Fermer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- MODE 1 : ZIPPER (COMPRESSER DES FICHIERS)                 -->
+        <!-- ========================================================= -->
+        <section id="panel-zip" class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-7 transition-all">
+
+            <!-- Inputs accessibles hors écran (sr-only pour Android Chrome & WebView) -->
+            <input type="file" id="zip-file-input" multiple class="sr-only">
+            <input type="file" id="zip-folder-input" webkitdirectory directory multiple class="sr-only">
+
+            <!-- Zone de Glisser-Déposer / Sélection Mobile & PC -->
+            <div id="zip-dropzone"
+                class="relative border-2 border-dashed border-slate-300 hover:border-brand-500 bg-slate-50/70 hover:bg-brand-50/40 rounded-2xl p-6 sm:p-10 text-center transition-colors group">
+
+                <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-brand-100 text-brand-600 flex items-center justify-center group-hover:scale-105 transition-transform pointer-events-none">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                </div>
+
+                <h2 class="text-base sm:text-lg font-semibold text-slate-900 mb-1">
+                    Sélectionnez ou déposez vos fichiers
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 mb-5 max-w-md mx-auto">
+                    Photos, vidéos, PDF ou documents depuis votre téléphone Android ou votre ordinateur.
+                </p>
+
+                <!-- Labels natifs reliés aux inputs -->
+                <div class="flex flex-wrap items-center justify-center gap-2.5">
+                    <label for="zip-file-input" id="btn-select-files" role="button" tabindex="0"
+                        class="cursor-pointer select-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-medium text-sm shadow-sm transition-all">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        <span>Choisir des fichiers</span>
+                    </label>
+
+                    <!-- Label dossier affiché sur ordinateur -->
+                    <label for="zip-folder-input" id="btn-select-folder" role="button" tabindex="0"
+                        class="hidden sm:inline-flex cursor-pointer select-none items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-medium text-sm transition-all">
+                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                        </svg>
+                        <span>Choisir un dossier</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Liste des fichiers ajoutés -->
+            <div id="zip-files-section" class="hidden mt-6 space-y-5">
+
+                <!-- En-tête de la liste -->
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div class="text-sm font-semibold text-slate-800">
+                        <span id="zip-count">0 fichier</span>
+                        <span class="text-slate-400 font-normal ml-1">(<span id="zip-total-size">0 Ko</span>)</span>
+                    </div>
+                    <button type="button" id="btn-clear-zip"
+                        class="text-xs font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition-colors">
+                        Tout effacer
+                    </button>
+                </div>
+
+                <!-- Liste défilante compacte -->
+                <ul id="zip-file-list" class="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200/80 rounded-2xl bg-slate-50/40"></ul>
+
+                <!-- Paramètre unique et optionnel : Nom de l'archive -->
+                <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/70 space-y-3">
+                    <div>
+                        <label for="zip-filename" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                            Nom du fichier ZIP (optionnel)
+                        </label>
+                        <div class="relative flex items-center">
+                            <input type="text" id="zip-filename" placeholder="archive"
+                                class="w-full bg-white border border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 rounded-xl pl-3.5 pr-12 py-2.5 text-sm font-medium text-slate-900 outline-none transition-all">
+                            <span class="absolute right-3.5 text-sm font-semibold text-slate-400 select-none">.zip</span>
+                        </div>
+                    </div>
+
+                    <!-- Panneau discret et dépliable "Options avancées" (fermé par défaut) -->
+                    <div class="pt-1 border-t border-slate-200/70">
+                        <button type="button" id="toggle-advanced-zip" aria-expanded="false"
+                            class="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-slate-600 hover:text-brand-600 transition-colors">
+                            <span class="inline-flex items-center gap-1.5">
+                                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+                                </svg>
+                                <span>Options avancées (compression & destination)</span>
+                            </span>
+                            <svg id="chevron-advanced-zip" class="w-4 h-4 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+
+                        <div id="advanced-zip-panel" class="hidden mt-3 space-y-4 pt-2">
+                            <!-- Sélecteur de niveau de compression -->
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-2">
+                                    Niveau de compression
+                                </label>
+                                <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Niveau de compression">
+                                    <button type="button" data-level="1" class="compression-opt flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 bg-white hover:border-brand-300 text-slate-700 transition-all text-center">
+                                        <span class="text-xs font-bold">Rapide</span>
+                                        <span class="text-[11px] text-slate-400 mt-0.5">Fichiers lourds</span>
+                                    </button>
+                                    <button type="button" data-level="6" class="compression-opt flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-brand-700 transition-all text-center shadow-2xs">
+                                        <span class="text-xs font-bold">Équilibré</span>
+                                        <span class="text-[11px] text-brand-600/80 mt-0.5">Recommandé</span>
+                                    </button>
+                                    <button type="button" data-level="9" class="compression-opt flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 bg-white hover:border-brand-300 text-slate-700 transition-all text-center">
+                                        <span class="text-xs font-bold">Maximum</span>
+                                        <span class="text-[11px] text-slate-400 mt-0.5">Taille minimale</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Choix de destination de sauvegarde -->
+                            <div class="bg-white p-3 rounded-xl border border-slate-200/80">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-xs font-semibold text-slate-700">Dossier de destination</p>
+                                        <p id="zip-destination-hint" class="text-[11px] text-slate-500 mt-0.5">
+                                            Enregistrement automatique dans le dossier « Téléchargements ».
+                                        </p>
+                                    </div>
+                                    <label id="zip-custom-save-wrapper" class="hidden inline-flex items-center gap-2 cursor-pointer shrink-0 select-none pt-0.5">
+                                        <input type="checkbox" id="zip-custom-save-toggle" class="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                                        <span class="text-xs font-semibold text-brand-700">Choisir où enregistrer</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Barre de progression -->
+                <div id="zip-progress-wrapper" class="hidden space-y-1.5">
+                    <div class="flex justify-between text-xs font-medium text-slate-600">
+                        <span>Compression en cours...</span>
+                        <span id="zip-progress-text">0 %</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div id="zip-progress-bar" class="h-full bg-brand-600 rounded-full transition-all duration-150" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Gros bouton d'action principal -->
+                <button type="button" id="btn-create-zip"
+                    class="w-full py-4 px-6 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none text-white font-semibold text-base shadow-md shadow-brand-600/20 flex items-center justify-center gap-2.5 transition-all">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span>Compresser et télécharger</span>
+                </button>
+
+                <!-- Actions de secours après création de l'archive (Télécharger à nouveau / Partager & Enregistrer sur Android) -->
+                <div id="zip-ready-actions" class="hidden bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3.5 space-y-2.5">
+                    <p id="zip-ready-label" class="text-xs font-semibold text-emerald-900 truncate"></p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="btn-zip-redownload"
+                            class="flex-1 min-w-[140px] py-2.5 px-3.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-800 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-colors">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                            </svg>
+                            <span>Télécharger</span>
+                        </button>
+                        <button type="button" id="btn-zip-share"
+                            class="hidden flex-1 min-w-[160px] py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                            </svg>
+                            <span>Partager / Enregistrer</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- MODE 2 : DÉZIPPER (EXTRAIRE UNE ARCHIVE .ZIP)             -->
+        <!-- ========================================================= -->
+        <section id="panel-unzip" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 sm:p-7 transition-all">
+
+            <!-- Input accessible hors écran (sr-only pour Android Chrome & WebView) -->
+            <input type="file" id="unzip-file-input" accept=".zip,application/zip,application/x-zip-compressed" class="sr-only">
+
+            <!-- Zone de dépôt pour fichier .zip -->
+            <div id="unzip-dropzone"
+                class="relative border-2 border-dashed border-slate-300 hover:border-brand-500 bg-slate-50/70 hover:bg-brand-50/40 rounded-2xl p-6 sm:p-10 text-center transition-colors group">
+
+                <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-indigo-100 text-brand-600 flex items-center justify-center group-hover:scale-105 transition-transform pointer-events-none">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+                    </svg>
+                </div>
+
+                <h2 class="text-base sm:text-lg font-semibold text-slate-900 mb-1">
+                    Ouvrir une archive .ZIP
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 mb-5 max-w-md mx-auto">
+                    Choisissez un fichier .zip sur votre appareil pour afficher et récupérer son contenu instantanément.
+                </p>
+
+                <label for="unzip-file-input" id="btn-select-zip" role="button" tabindex="0"
+                    class="cursor-pointer select-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-medium text-sm shadow-sm transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                    </svg>
+                    <span>Sélectionner un fichier .zip</span>
+                </label>
+            </div>
+
+            <!-- Indicateur de chargement lors de la lecture du ZIP -->
+            <div id="unzip-loader" class="hidden py-10 text-center">
+                <div class="w-10 h-10 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin mx-auto mb-3"></div>
+                <p class="text-sm font-medium text-slate-600">Lecture de l'archive en cours...</p>
+            </div>
+
+            <!-- Résultat de l'extraction -->
+            <div id="unzip-result-section" class="hidden mt-6 space-y-5">
+
+                <!-- Infos sur l'archive chargée -->
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
+                    <div class="min-w-0 flex-1">
+                        <p id="unzip-archive-name" class="text-sm font-bold text-slate-900 truncate">archive.zip</p>
+                        <p id="unzip-archive-meta" class="text-xs text-slate-500 mt-0.5">0 fichier extrait</p>
+                    </div>
+                    <button type="button" id="btn-reset-unzip"
+                        class="text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs transition-colors shrink-0">
+                        Autre ZIP
+                    </button>
+                </div>
+
+                <!-- Boutons d'extraction globale -->
+                <div id="unzip-actions-grid" class="grid grid-cols-1 gap-2.5">
+                    <button type="button" id="btn-extract-folder"
+                        class="hidden w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm sm:text-base shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all">
+                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+                        </svg>
+                        <span id="btn-extract-folder-text">Extraire dans un dossier...</span>
+                    </button>
+
+                    <button type="button" id="btn-download-all"
+                        class="w-full py-3.5 px-5 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-semibold text-sm sm:text-base shadow-md shadow-brand-600/20 flex items-center justify-center gap-2 transition-all">
+                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                        <span id="btn-download-all-text">Tout télécharger</span>
+                    </button>
+                </div>
+
+                <!-- Liste des fichiers extraits avec téléchargement individuel -->
+                <div>
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5 px-1">
+                        Contenu de l'archive
+                    </h3>
+                    <ul id="unzip-file-list" class="max-h-80 overflow-y-auto divide-y divide-slate-100 border border-slate-200/80 rounded-2xl bg-white"></ul>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modale d'aperçu rapide (pour images et fichiers texte extraits) -->
+    <div id="preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-xl border border-slate-200 flex flex-col max-h-[85vh]">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                <h4 id="preview-title" class="font-semibold text-sm text-slate-900 truncate">Aperçu</h4>
+                <button type="button" id="preview-close" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="preview-body" class="p-5 overflow-auto flex-1 flex items-center justify-center bg-slate-50"></div>
+            <div class="px-5 py-3 bg-white border-t border-slate-100 flex justify-end">
+                <button type="button" id="preview-download-btn" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium">
+                    Télécharger ce fichier
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pied de page discret -->
+    <footer class="w-full max-w-3xl mx-auto px-4 py-6 text-center text-xs text-slate-400">
+        Vos fichiers restent strictement sur votre appareil. Aucune donnée n'est transférée sur Internet.
+    </footer>
+
+    <script>
+        /**
+         * Application ZipExpress - 100% Client-Side
+         * Gestion de la compression et décompression via JSZip
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            // Enregistrement du Service Worker PWA
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('./sw.js').catch((err) => {
+                        console.warn('Enregistrement Service Worker non disponible :', err);
+                    });
+                });
+            }
+
+            // Vérification du chargement de JSZip (avec attente brève si le repli local est en cours de chargement)
+            function ensureJSZipLoaded(timeoutMs = 1500) {
+                if (typeof JSZip !== 'undefined') return Promise.resolve(true);
+                return new Promise((resolve) => {
+                    const start = Date.now();
+                    const timer = setInterval(() => {
+                        if (typeof JSZip !== 'undefined') {
+                            clearInterval(timer);
+                            resolve(true);
+                        } else if (Date.now() - start >= timeoutMs) {
+                            clearInterval(timer);
+                            resolve(false);
+                        }
+                    }, 100);
+                });
+            }
+
+            // ==========================================
+            // ÉTAT DE L'APPLICATION
+            // ==========================================
+            const state = {
+                mode: 'zip', // 'zip' ou 'unzip'
+                filesToZip: [], // Liste d'objets { id, file, path }
+                extractedEntries: [], // Liste des fichiers extraits du ZIP
+                currentArchiveName: '',
+                lastGeneratedBlob: null,
+                lastGeneratedFilename: '',
+                isProcessing: false,
+                compressionLevel: 6, // 1 = Rapide, 6 = Équilibré, 9 = Maximum
+                useCustomSaveLocation: false
+            };
+
+            const isTopLevelWindow = (() => {
+                try {
+                    return window.self === window.top;
+                } catch (e) {
+                    return false;
+                }
+            })();
+            const supportsSaveFilePicker = isTopLevelWindow && typeof window.showSaveFilePicker === 'function';
+            const supportsDirectoryPicker = isTopLevelWindow && typeof window.showDirectoryPicker === 'function';
+
+            // ==========================================
+            // RÉFÉRENCES DOM
+            // ==========================================
+            const tabZip = document.getElementById('tab-zip');
+            const tabUnzip = document.getElementById('tab-unzip');
+            const panelZip = document.getElementById('panel-zip');
+            const panelUnzip = document.getElementById('panel-unzip');
+
+            const toastContainer = document.getElementById('toast-container');
+            const toastMessage = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+            const toastClose = document.getElementById('toast-close');
+
+            const zipDropzone = document.getElementById('zip-dropzone');
+            const zipFileInput = document.getElementById('zip-file-input');
+            const zipFolderInput = document.getElementById('zip-folder-input');
+            const btnSelectFiles = document.getElementById('btn-select-files');
+            const btnSelectFolder = document.getElementById('btn-select-folder');
+            const zipFilesSection = document.getElementById('zip-files-section');
+            const zipFileList = document.getElementById('zip-file-list');
+            const zipCount = document.getElementById('zip-count');
+            const zipTotalSize = document.getElementById('zip-total-size');
+            const btnClearZip = document.getElementById('btn-clear-zip');
+            const zipFilenameInput = document.getElementById('zip-filename');
+            const toggleAdvancedZip = document.getElementById('toggle-advanced-zip');
+            const chevronAdvancedZip = document.getElementById('chevron-advanced-zip');
+            const advancedZipPanel = document.getElementById('advanced-zip-panel');
+            const compressionOptButtons = document.querySelectorAll('.compression-opt');
+            const zipDestinationHint = document.getElementById('zip-destination-hint');
+            const zipCustomSaveWrapper = document.getElementById('zip-custom-save-wrapper');
+            const zipCustomSaveToggle = document.getElementById('zip-custom-save-toggle');
+            const zipProgressWrapper = document.getElementById('zip-progress-wrapper');
+            const zipProgressBar = document.getElementById('zip-progress-bar');
+            const zipProgressText = document.getElementById('zip-progress-text');
+            const btnCreateZip = document.getElementById('btn-create-zip');
+            const btnCreateZipText = btnCreateZip.querySelector('span');
+            const zipReadyActions = document.getElementById('zip-ready-actions');
+            const zipReadyLabel = document.getElementById('zip-ready-label');
+            const btnZipRedownload = document.getElementById('btn-zip-redownload');
+            const btnZipShare = document.getElementById('btn-zip-share');
+
+            const unzipDropzone = document.getElementById('unzip-dropzone');
+            const unzipFileInput = document.getElementById('unzip-file-input');
+            const btnSelectZip = document.getElementById('btn-select-zip');
+            const unzipLoader = document.getElementById('unzip-loader');
+            const unzipResultSection = document.getElementById('unzip-result-section');
+            const unzipArchiveName = document.getElementById('unzip-archive-name');
+            const unzipArchiveMeta = document.getElementById('unzip-archive-meta');
+            const btnResetUnzip = document.getElementById('btn-reset-unzip');
+            const unzipActionsGrid = document.getElementById('unzip-actions-grid');
+            const btnExtractFolder = document.getElementById('btn-extract-folder');
+            const btnExtractFolderText = document.getElementById('btn-extract-folder-text');
+            const btnDownloadAll = document.getElementById('btn-download-all');
+            const btnDownloadAllText = document.getElementById('btn-download-all-text');
+            const unzipFileList = document.getElementById('unzip-file-list');
+
+            const previewModal = document.getElementById('preview-modal');
+            const previewTitle = document.getElementById('preview-title');
+            const previewBody = document.getElementById('preview-body');
+            const previewClose = document.getElementById('preview-close');
+            const previewDownloadBtn = document.getElementById('preview-download-btn');
+
+            // Affichage du bouton Partager / Enregistrer natif quand navigator.share avec fichiers est disponible
+            const canShareZipFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+            if (canShareZipFiles) {
+                btnZipShare.classList.remove('hidden');
+            }
+
+            // Vérification initiale de JSZip
+            ensureJSZipLoaded(1200).then((loaded) => {
+                if (!loaded) {
+                    showToast('Bibliothèque JSZip non chargée : vérifiez votre connexion Internet ou placez le fichier "jszip.min.js" dans le même dossier que index.html.', 'error');
+                }
+            });
+
+            // ==========================================
+            // INITIALISATION DES OPTIONS AVANCÉES & API NATIVES
+            // ==========================================
+            if (supportsSaveFilePicker) {
+                zipCustomSaveWrapper.classList.remove('hidden');
+                zipDestinationHint.textContent = 'Par défaut dans « Téléchargements », ou cochez pour choisir un dossier précis.';
+
+                zipCustomSaveToggle.addEventListener('change', (e) => {
+                    state.useCustomSaveLocation = e.target.checked;
+                    if (state.useCustomSaveLocation) {
+                        zipDestinationHint.textContent = 'Une fenêtre s'ouvrira dès le clic pour choisir le dossier et le nom exact de sauvegarde.';
+                        btnCreateZipText.textContent = 'Compresser et enregistrer...';
+                    } else {
+                        zipDestinationHint.textContent = 'Par défaut dans « Téléchargements », ou cochez pour choisir un dossier précis.';
+                        btnCreateZipText.textContent = 'Compresser et télécharger';
+                    }
+                });
+            } else if (!isTopLevelWindow && typeof window.showSaveFilePicker === 'function') {
+                zipDestinationHint.textContent = 'Mode aperçu intégré : le choix libre de dossier est restreint par le navigateur. L'archive sera enregistrée dans « Téléchargements ».';
+            } else {
+                zipDestinationHint.textContent = 'Sur cet appareil/navigateur, le fichier sera enregistré dans « Téléchargements » ou via « Partager / Enregistrer ».';
+            }
+
+            if (supportsDirectoryPicker) {
+                btnExtractFolder.classList.remove('hidden');
+                unzipActionsGrid.classList.add('sm:grid-cols-2');
+                btnDownloadAll.classList.remove('bg-brand-600', 'hover:bg-brand-700', 'text-white', 'shadow-md', 'shadow-brand-600/20');
+                btnDownloadAll.classList.add('bg-brand-50', 'hover:bg-brand-100', 'text-brand-700', 'border', 'border-brand-200');
+            }
+
+            toggleAdvancedZip.addEventListener('click', () => {
+                const isHidden = advancedZipPanel.classList.contains('hidden');
+                advancedZipPanel.classList.toggle('hidden');
+                toggleAdvancedZip.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+                chevronAdvancedZip.classList.toggle('rotate-180', isHidden);
+            });
+
+            compressionOptButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const level = parseInt(btn.dataset.level, 10);
+                    state.compressionLevel = level;
+
+                    compressionOptButtons.forEach(b => {
+                        const isSelected = parseInt(b.dataset.level, 10) === level;
+                        const subLabel = b.querySelector('span:last-child');
+                        if (isSelected) {
+                            b.className = 'compression-opt flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/60 text-brand-700 transition-all text-center shadow-2xs';
+                            if (subLabel) {
+                                subLabel.classList.remove('text-slate-400');
+                                subLabel.classList.add('text-brand-600/80');
+                            }
+                        } else {
+                            b.className = 'compression-opt flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 bg-white hover:border-brand-300 text-slate-700 transition-all text-center';
+                            if (subLabel) {
+                                subLabel.classList.remove('text-brand-600/80');
+                                subLabel.classList.add('text-slate-400');
+                            }
+                        }
+                    });
+                });
+            });
+
+            // ==========================================
+            // UTILITAIRES
+            // ==========================================
+            function formatBytes(bytes) {
+                if (!bytes || bytes === 0) return '0 o';
+                const k = 1024;
+                const sizes = ['o', 'Ko', 'Mo', 'Go'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)).toString().replace('.', ',') + ' ' + sizes[i];
+            }
+
+            function showToast(message, type = 'info') {
+                toastContainer.classList.remove('hidden', 'bg-rose-50', 'border-rose-200', 'text-rose-800', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'bg-amber-50', 'border-amber-200', 'text-amber-800');
+
+                if (type === 'error') {
+                    toastContainer.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
+                    toastIcon.innerHTML = `<svg class="w-5 h-5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                } else if (type === 'success') {
+                    toastContainer.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+                    toastIcon.innerHTML = `<svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                } else {
+                    toastContainer.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
+                    toastIcon.innerHTML = `<svg class="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+                }
+
+                toastMessage.textContent = message;
+            }
+
+            function hideToast() {
+                toastContainer.classList.add('hidden');
+            }
+
+            toastClose.addEventListener('click', hideToast);
+
+            function getFileIconSVG(filename) {
+                const ext = filename.split('.').pop().toLowerCase();
+                if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext)) {
+                    return `<svg class="w-5 h-5 text-pink-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`;
+                }
+                if (['pdf'].includes(ext)) {
+                    return `<svg class="w-5 h-5 text-rose-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>`;
+                }
+                if (['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) {
+                    return `<svg class="w-5 h-5 text-purple-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>`;
+                }
+                if (['mp3', 'wav', 'ogg', 'm4a'].includes(ext)) {
+                    return `<svg class="w-5 h-5 text-amber-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>`;
+                }
+                return `<svg class="w-5 h-5 text-brand-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`;
+            }
+
+            function triggerDownload(blob, filename) {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+            }
+
+            async function shareOrSaveBlob(blob, filename) {
+                if (!canShareZipFiles) {
+                    triggerDownload(blob, filename);
+                    return;
+                }
+                try {
+                    const file = new File([blob], filename, { type: 'application/zip' });
+                    if (navigator.canShare({ files: [file] })) {
+                        await navigator.share({
+                            files: [file],
+                            title: filename
+                        });
+                        return;
+                    }
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+                triggerDownload(blob, filename);
+            }
+
+            // ==========================================
+            // GESTION DES ONGLETS (ZIPPER / DÉZIPPER)
+            // ==========================================
+            function switchMode(newMode) {
+                if (state.isProcessing) return;
+                state.mode = newMode;
+                hideToast();
+
+                if (newMode === 'zip') {
+                    tabZip.classList.add('bg-white', 'text-brand-600', 'shadow-sm');
+                    tabZip.classList.remove('text-slate-600');
+                    tabZip.setAttribute('aria-selected', 'true');
+
+                    tabUnzip.classList.remove('bg-white', 'text-brand-600', 'shadow-sm');
+                    tabUnzip.classList.add('text-slate-600');
+                    tabUnzip.setAttribute('aria-selected', 'false');
+
+                    panelZip.classList.remove('hidden');
+                    panelUnzip.classList.add('hidden');
+                } else {
+                    tabUnzip.classList.add('bg-white', 'text-brand-600', 'shadow-sm');
+                    tabUnzip.classList.remove('text-slate-600');
+                    tabUnzip.setAttribute('aria-selected', 'true');
+
+                    tabZip.classList.remove('bg-white', 'text-brand-600', 'shadow-sm');
+                    tabZip.classList.add('text-slate-600');
+                    tabZip.setAttribute('aria-selected', 'false');
+
+                    panelUnzip.classList.remove('hidden');
+                    panelZip.classList.add('hidden');
+                }
+            }
+
+            tabZip.addEventListener('click', () => switchMode('zip'));
+            tabUnzip.addEventListener('click', () => switchMode('unzip'));
+
+            // ==========================================
+            // LOGIQUE MODE 1 : ZIPPER (COMPRESSER)
+            // ==========================================
+            [btnSelectFiles, btnSelectFolder, btnSelectZip].forEach(labelEl => {
+                if (!labelEl) return;
+                labelEl.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        const targetInput = document.getElementById(labelEl.getAttribute('for'));
+                        if (targetInput) targetInput.click();
+                    }
+                });
+            });
+
+            zipFileInput.addEventListener('change', (e) => {
+                addFilesToZip(e.target.files);
+                zipFileInput.value = '';
+            });
+
+            zipFolderInput.addEventListener('change', (e) => {
+                addFilesToZip(e.target.files);
+                zipFolderInput.value = '';
+            });
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                zipDropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    zipDropzone.classList.add('border-brand-500', 'bg-brand-50/70');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                zipDropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    zipDropzone.classList.remove('border-brand-500', 'bg-brand-50/70');
+                });
+            });
+
+            zipDropzone.addEventListener('drop', async (e) => {
+                const items = e.dataTransfer.items;
+                if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+                    const collected = [];
+                    const traverseEntry = async (entry, path = '') => {
+                        if (entry.isFile) {
+                            const file = await new Promise((res) => entry.file(res));
+                            collected.push({ file, path: path + file.name });
+                        } else if (entry.isDirectory) {
+                            const dirReader = entry.createReader();
+                            const entries = await new Promise((res) => dirReader.readEntries(res));
+                            for (const subEntry of entries) {
+                                await traverseEntry(subEntry, path + entry.name + '/');
+                            }
+                        }
+                    };
+                    for (let i = 0; i < items.length; i++) {
+                        const entry = items[i].webkitGetAsEntry();
+                        if (entry) await traverseEntry(entry);
+                    }
+                    addFilesWithPathsToZip(collected);
+                } else if (e.dataTransfer.files) {
+                    addFilesToZip(e.dataTransfer.files);
+                }
+            });
+
+            function addFilesToZip(fileList) {
+                if (!fileList || fileList.length === 0) return;
+                const mapped = Array.from(fileList).map(file => ({
+                    file,
+                    path: file.webkitRelativePath || file.name
+                }));
+                addFilesWithPathsToZip(mapped);
+            }
+
+            function addFilesWithPathsToZip(items) {
+                hideToast();
+                zipReadyActions.classList.add('hidden');
+
+                items.forEach(({ file, path }) => {
+                    const exists = state.filesToZip.some(f => f.path === path && f.file.size === file.size);
+                    if (!exists) {
+                        state.filesToZip.push({
+                            id: Math.random().toString(36).substring(2, 11),
+                            file,
+                            path
+                        });
+                    }
+                });
+
+                if (state.filesToZip.length > 0 && !zipFilenameInput.dataset.userEdited) {
+                    const firstPath = state.filesToZip[0].path;
+                    if (firstPath.includes('/')) {
+                        zipFilenameInput.value = firstPath.split('/')[0];
+                    } else if (state.filesToZip.length === 1) {
+                        const baseName = firstPath.replace(/\.[^/.]+$/, "");
+                        zipFilenameInput.value = baseName || 'archive';
+                    } else {
+                        zipFilenameInput.value = 'archive';
+                    }
+                }
+
+                renderZipList();
+            }
+
+            zipFilenameInput.addEventListener('input', () => {
+                zipFilenameInput.dataset.userEdited = zipFilenameInput.value.trim() !== '' ? 'true' : '';
+            });
+
+            function removeFileFromZip(id) {
+                state.filesToZip = state.filesToZip.filter(item => item.id !== id);
+                if (state.filesToZip.length === 0) {
+                    delete zipFilenameInput.dataset.userEdited;
+                    zipFilenameInput.value = '';
+                    zipReadyActions.classList.add('hidden');
+                }
+                renderZipList();
+            }
+
+            btnClearZip.addEventListener('click', () => {
+                state.filesToZip = [];
+                state.lastGeneratedBlob = null;
+                state.lastGeneratedFilename = '';
+                delete zipFilenameInput.dataset.userEdited;
+                zipFilenameInput.value = '';
+                zipReadyActions.classList.add('hidden');
+                hideToast();
+                renderZipList();
+            });
+
+            function renderZipList() {
+                const count = state.filesToZip.length;
+                if (count === 0) {
+                    zipFilesSection.classList.add('hidden');
+                    zipFileList.innerHTML = '';
+                    return;
+                }
+
+                zipFilesSection.classList.remove('hidden');
+                const totalBytes = state.filesToZip.reduce((acc, item) => acc + item.file.size, 0);
+
+                zipCount.textContent = `${count} fichier${count > 1 ? 's' : ''}`;
+                zipTotalSize.textContent = formatBytes(totalBytes);
+
+                zipFileList.innerHTML = '';
+                state.filesToZip.forEach(item => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white transition-colors';
+                    li.innerHTML = `
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            ${getFileIconSVG(item.file.name)}
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-medium text-slate-800 truncate" title="${item.path}">${item.path}</p>
+                                <p class="text-xs text-slate-400">${formatBytes(item.file.size)}</p>
+                            </div>
+                        </div>
+                        <button type="button" data-id="${item.id}" class="remove-zip-item p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0" aria-label="Retirer ce fichier">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    `;
+                    zipFileList.appendChild(li);
+                });
+
+                document.querySelectorAll('.remove-zip-item').forEach(btn => {
+                    btn.addEventListener('click', () => removeFileFromZip(btn.dataset.id));
+                });
+            }
+
+            btnZipRedownload.addEventListener('click', () => {
+                if (state.lastGeneratedBlob && state.lastGeneratedFilename) {
+                    triggerDownload(state.lastGeneratedBlob, state.lastGeneratedFilename);
+                }
+            });
+
+            btnZipShare.addEventListener('click', async () => {
+                if (state.lastGeneratedBlob && state.lastGeneratedFilename) {
+                    await shareOrSaveBlob(state.lastGeneratedBlob, state.lastGeneratedFilename);
+                }
+            });
+
+            // Génération et sauvegarde/téléchargement de l'archive ZIP
+            btnCreateZip.addEventListener('click', async () => {
+                if (state.filesToZip.length === 0) {
+                    showToast('Veuillez sélectionner au moins un fichier à compresser.', 'error');
+                    return;
+                }
+
+                const jsZipReady = await ensureJSZipLoaded(800);
+                if (!jsZipReady || typeof JSZip === 'undefined') {
+                    showToast('Impossible de créer le ZIP : JSZip n'est pas chargé. Vérifiez la connexion ou la présence de jszip.min.js.', 'error');
+                    return;
+                }
+
+                let rawName = zipFilenameInput.value.trim() || 'archive';
+                rawName = rawName.replace(/[<>:"/\|?*]+/g, '_');
+                if (!rawName.toLowerCase().endsWith('.zip')) {
+                    rawName += '.zip';
+                }
+
+                let fileHandle = null;
+                let fallbackToStandardDownload = false;
+
+                // Appel IMMÉDIAT à showSaveFilePicker au tout début du clic pour conserver l'activation utilisateur
+                if (supportsSaveFilePicker && state.useCustomSaveLocation) {
+                    try {
+                        fileHandle = await window.showSaveFilePicker({
+                            suggestedName: rawName,
+                            types: [{
+                                description: 'Archive ZIP',
+                                accept: { 'application/zip': ['.zip'] }
+                            }]
+                        });
+                    } catch (pickerErr) {
+                        if (pickerErr.name === 'AbortError') {
+                            return;
+                        }
+                        console.warn('Repli vers téléchargement standard :', pickerErr);
+                        fallbackToStandardDownload = true;
+                    }
+                }
+
+                try {
+                    state.isProcessing = true;
+                    btnCreateZip.disabled = true;
+                    zipProgressWrapper.classList.remove('hidden');
+                    zipProgressBar.style.width = '0%';
+                    zipProgressText.textContent = '0 %';
+
+                    const zip = new JSZip();
+                    for (const item of state.filesToZip) {
+                        const buffer = await item.file.arrayBuffer();
+                        zip.file(item.path, buffer);
+                    }
+
+                    const blob = await zip.generateAsync(
+                        {
+                            type: 'blob',
+                            compression: 'DEFLATE',
+                            compressionOptions: { level: state.compressionLevel }
+                        },
+                        (metadata) => {
+                            const percent = Math.round(metadata.percent);
+                            zipProgressBar.style.width = `${percent}%`;
+                            zipProgressText.textContent = `${percent} %`;
+                        }
+                    );
+
+                    state.lastGeneratedBlob = blob;
+                    state.lastGeneratedFilename = fileHandle ? fileHandle.name : rawName;
+                    zipReadyLabel.textContent = `Archive prête : ${state.lastGeneratedFilename} (${formatBytes(blob.size)})`;
+                    zipReadyActions.classList.remove('hidden');
+
+                    if (fileHandle) {
+                        const writable = await fileHandle.createWritable();
+                        await writable.write(blob);
+                        await writable.close();
+                        showToast(`Archive « ${fileHandle.name} » enregistrée dans le dossier choisi !`, 'success');
+                    } else {
+                        triggerDownload(blob, rawName);
+                        if (fallbackToStandardDownload) {
+                            showToast(`Enregistré dans votre dossier Téléchargements par défaut (« ${rawName} »).`, 'info');
+                        } else {
+                            showToast(`Archive « ${rawName} » créée ! Utilisez « Télécharger » ou « Partager / Enregistrer » si besoin.`, 'success');
+                        }
+                    }
+
+                } catch (err) {
+                    console.error(err);
+                    const detail = err && err.message ? ` (${err.message})` : '';
+                    showToast(`Une erreur est survenue lors de la création du ZIP${detail}. Vérifiez que vos fichiers sont accessibles.`, 'error');
+                } finally {
+                    state.isProcessing = false;
+                    btnCreateZip.disabled = false;
+                    setTimeout(() => {
+                        zipProgressWrapper.classList.add('hidden');
+                    }, 1200);
+                }
+            });
+
+            // ==========================================
+            // LOGIQUE MODE 2 : DÉZIPPER (EXTRAIRE)
+            // ==========================================
+            unzipFileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    processZipFile(e.target.files[0]);
+                    unzipFileInput.value = '';
+                }
+            });
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                unzipDropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    unzipDropzone.classList.add('border-brand-500', 'bg-brand-50/70');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                unzipDropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    unzipDropzone.classList.remove('border-brand-500', 'bg-brand-50/70');
+                });
+            });
+
+            unzipDropzone.addEventListener('drop', (e) => {
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    processZipFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            btnResetUnzip.addEventListener('click', () => {
+                state.extractedEntries = [];
+                unzipResultSection.classList.add('hidden');
+                unzipDropzone.classList.remove('hidden');
+                hideToast();
+            });
+
+            async function processZipFile(file) {
+                hideToast();
+
+                const jsZipReady = await ensureJSZipLoaded(800);
+                if (!jsZipReady || typeof JSZip === 'undefined') {
+                    showToast('Impossible de lire le ZIP : JSZip n'est pas chargé. Vérifiez la connexion ou la présence de jszip.min.js.', 'error');
+                    return;
+                }
+
+                if (!file.name.toLowerCase().endsWith('.zip') && !file.type.includes('zip')) {
+                    showToast('Veuillez sélectionner un fichier au format .ZIP valide.', 'error');
+                    return;
+                }
+
+                try {
+                    state.isProcessing = true;
+                    state.currentArchiveName = file.name;
+                    unzipDropzone.classList.add('hidden');
+                    unzipResultSection.classList.add('hidden');
+                    unzipLoader.classList.remove('hidden');
+
+                    const zip = await JSZip.loadAsync(file);
+                    const entries = [];
+
+                    zip.forEach((relativePath, zipEntry) => {
+                        if (!zipEntry.dir && !relativePath.startsWith('__MACOSX/') && !relativePath.endsWith('.DS_Store')) {
+                            const fileName = relativePath.split('/').pop();
+                            entries.push({
+                                id: Math.random().toString(36).substring(2, 11),
+                                path: relativePath,
+                                name: fileName,
+                                entry: zipEntry,
+                                uncompressedSize: zipEntry._data ? zipEntry._data.uncompressedSize : 0
+                            });
+                        }
+                    });
+
+                    if (entries.length === 0) {
+                        throw new Error('EMPTY_ZIP');
+                    }
+
+                    state.extractedEntries = entries;
+                    renderExtractedList();
+
+                    unzipLoader.classList.add('hidden');
+                    unzipResultSection.classList.remove('hidden');
+
+                } catch (err) {
+                    console.error(err);
+                    unzipLoader.classList.add('hidden');
+                    unzipDropzone.classList.remove('hidden');
+
+                    if (err.message === 'EMPTY_ZIP') {
+                        showToast('Cette archive ZIP semble vide ou ne contient aucun fichier exploitable.', 'info');
+                    } else if (err.message && err.message.toLowerCase().includes('encrypted')) {
+                        showToast('Cette archive est protégée par un mot de passe (non pris en charge).', 'error');
+                    } else {
+                        showToast('Impossible de lire ce fichier ZIP. Il est peut-être corrompu ou dans un format non standard.', 'error');
+                    }
+                } finally {
+                    state.isProcessing = false;
+                }
+            }
+
+            function renderExtractedList() {
+                const count = state.extractedEntries.length;
+                unzipArchiveName.textContent = state.currentArchiveName;
+                unzipArchiveMeta.textContent = `${count} fichier${count > 1 ? 's' : ''} prêt${count > 1 ? 's' : ''} à être téléchargé${count > 1 ? 's' : ''}`;
+                btnDownloadAllText.textContent = `Tout télécharger (${count} fichier${count > 1 ? 's' : ''})`;
+
+                unzipFileList.innerHTML = '';
+
+                state.extractedEntries.forEach(item => {
+                    const ext = item.name.split('.').pop().toLowerCase();
+                    const canPreview = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'txt', 'md', 'json', 'csv', 'xml', 'html'].includes(ext);
+
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between gap-2.5 p-3 sm:px-4 hover:bg-slate-50 transition-colors';
+
+                    li.innerHTML = `
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            ${getFileIconSVG(item.name)}
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-medium text-slate-900 truncate" title="${item.path}">${item.name}</p>
+                                <p class="text-xs text-slate-400 truncate">
+                                    ${item.path !== item.name ? `<span class="text-slate-500">${item.path.replace(item.name, '')}</span> • ` : ''}
+                                    ${item.uncompressedSize ? formatBytes(item.uncompressedSize) : 'Fichier'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${canPreview ? `
+                                <button type="button" data-id="${item.id}" class="btn-preview-entry p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition-colors" title="Aperçu rapide" aria-label="Aperçu">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                    </svg>
+                                </button>
+                            ` : ''}
+                            <button type="button" data-id="${item.id}" class="btn-download-entry inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold text-xs sm:text-sm transition-colors">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                                </svg>
+                                <span>Télécharger</span>
+                            </button>
+                        </div>
+                    `;
+                    unzipFileList.appendChild(li);
+                });
+
+                document.querySelectorAll('.btn-download-entry').forEach(btn => {
+                    btn.addEventListener('click', () => downloadSingleEntry(btn.dataset.id, btn));
+                });
+
+                document.querySelectorAll('.btn-preview-entry').forEach(btn => {
+                    btn.addEventListener('click', () => openPreviewModal(btn.dataset.id));
+                });
+            }
+
+            async function downloadSingleEntry(id, buttonEl = null) {
+                const item = state.extractedEntries.find(e => e.id === id);
+                if (!item) return;
+
+                try {
+                    if (buttonEl) buttonEl.classList.add('opacity-50', 'pointer-events-none');
+                    const blob = await item.entry.async('blob');
+                    triggerDownload(blob, item.name);
+                } catch (err) {
+                    console.error(err);
+                    showToast(`Impossible d'extraire « ${item.name} ». L'archive est peut-être chiffrée.`, 'error');
+                } finally {
+                    if (buttonEl) buttonEl.classList.remove('opacity-50', 'pointer-events-none');
+                }
+            }
+
+            btnDownloadAll.addEventListener('click', async () => {
+                if (state.extractedEntries.length === 0) return;
+
+                btnDownloadAll.disabled = true;
+                if (btnExtractFolder) btnExtractFolder.disabled = true;
+                const originalText = btnDownloadAllText.textContent;
+
+                try {
+                    for (let i = 0; i < state.extractedEntries.length; i++) {
+                        const item = state.extractedEntries[i];
+                        btnDownloadAllText.textContent = `Téléchargement ${i + 1} / ${state.extractedEntries.length}...`;
+
+                        const blob = await item.entry.async('blob');
+                        triggerDownload(blob, item.name);
+
+                        if (i < state.extractedEntries.length - 1) {
+                            await new Promise(resolve => setTimeout(resolve, 350));
+                        }
+                    }
+                    showToast('Tous les fichiers ont été téléchargés !', 'success');
+                } catch (err) {
+                    console.error(err);
+                    showToast('Erreur pendant l'extraction groupée. Essayez de télécharger les fichiers individuellement.', 'error');
+                } finally {
+                    btnDownloadAll.disabled = false;
+                    if (btnExtractFolder) btnExtractFolder.disabled = false;
+                    btnDownloadAllText.textContent = originalText;
+                }
+            });
+
+            if (supportsDirectoryPicker) {
+                btnExtractFolder.addEventListener('click', async () => {
+                    if (state.extractedEntries.length === 0) return;
+
+                    let rootDirHandle;
+                    try {
+                        rootDirHandle = await window.showDirectoryPicker({
+                            mode: 'readwrite'
+                        });
+                    } catch (err) {
+                        if (err.name === 'AbortError') {
+                            return;
+                        }
+                        console.warn('Repli vers téléchargement standard :', err);
+                        showToast('Accès direct au dossier bloqué par le navigateur : bascule vers le téléchargement standard...', 'info');
+                        btnDownloadAll.click();
+                        return;
+                    }
+
+                    btnExtractFolder.disabled = true;
+                    btnDownloadAll.disabled = true;
+                    const originalText = btnExtractFolderText.textContent;
+
+                    try {
+                        for (let i = 0; i < state.extractedEntries.length; i++) {
+                            const item = state.extractedEntries[i];
+                            btnExtractFolderText.textContent = `Extraction ${i + 1} / ${state.extractedEntries.length}...`;
+
+                            const segments = item.path.split('/').filter(Boolean);
+                            const fileName = segments.pop();
+                            let targetDir = rootDirHandle;
+
+                            for (const folderName of segments) {
+                                targetDir = await targetDir.getDirectoryHandle(folderName, { create: true });
+                            }
+
+                            const fileHandle = await targetDir.getFileHandle(fileName, { create: true });
+                            const writable = await fileHandle.createWritable();
+                            const blob = await item.entry.async('blob');
+                            await writable.write(blob);
+                            await writable.close();
+                        }
+
+                        showToast(`${state.extractedEntries.length} fichier${state.extractedEntries.length > 1 ? 's' : ''} extrait${state.extractedEntries.length > 1 ? 's' : ''} dans le dossier « ${rootDirHandle.name} » !`, 'success');
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Erreur lors de l'écriture dans le dossier. Utilisez le bouton « Tout télécharger » en alternative.', 'error');
+                    } finally {
+                        btnExtractFolder.disabled = false;
+                        btnDownloadAll.disabled = false;
+                        btnExtractFolderText.textContent = originalText;
+                    }
+                });
+            }
+
+            // ==========================================
+            // MODALE D'APERÇU RAPIDE (IMAGES & TEXTES)
+            // ==========================================
+            let currentPreviewItem = null;
+
+            async function openPreviewModal(id) {
+                const item = state.extractedEntries.find(e => e.id === id);
+                if (!item) return;
+
+                currentPreviewItem = item;
+                previewTitle.textContent = item.name;
+                previewBody.innerHTML = `<div class="w-8 h-8 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin"></div>`;
+                previewModal.classList.remove('hidden');
+
+                const ext = item.name.split('.').pop().toLowerCase();
+                const isImage = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext);
+
+                try {
+                    if (isImage) {
+                        const blob = await item.entry.async('blob');
+                        const url = URL.createObjectURL(blob);
+                        previewBody.innerHTML = `<img src="${url}" alt="${item.name}" class="max-h-[55vh] max-w-full rounded-xl shadow-xs object-contain">`;
+                    } else {
+                        const text = await item.entry.async('string');
+                        const pre = document.createElement('pre');
+                        pre.className = 'w-full text-xs text-slate-700 font-mono whitespace-pre-wrap break-words bg-white p-4 rounded-xl border border-slate-200 max-h-[55vh] overflow-auto';
+                        pre.textContent = text.slice(0, 15000) + (text.length > 15000 ? '
+
+... [Aperçu tronqué]' : '');
+                        previewBody.innerHTML = '';
+                        previewBody.appendChild(pre);
+                    }
+                } catch (err) {
+                    previewBody.innerHTML = `<p class="text-sm text-rose-600">Impossible de générer l'aperçu de ce fichier.</p>`;
+                }
+            }
+
+            function closePreviewModal() {
+                previewModal.classList.add('hidden');
+                previewBody.innerHTML = '';
+                currentPreviewItem = null;
+            }
+
+            previewClose.addEventListener('click', closePreviewModal);
+            previewModal.addEventListener('click', (e) => {
+                if (e.target === previewModal) closePreviewModal();
+            });
+
+            previewDownloadBtn.addEventListener('click', () => {
+                if (currentPreviewItem) {
+                    downloadSingleEntry(currentPreviewItem.id);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
